@@ -1,7 +1,8 @@
 
 import requests
 import pandas as pd 
-from src.config import LATITUDE, LONGITUDE, OPENMETEO_AIR_QUALITY_URL, REQUEST_TIMEOUT, OPENMETEO_HISTORICAL_URL, OPENMETEO_RECENT_DATA_URL
+from src.config import LATITUDE, LONGITUDE, OPENMETEO_AIR_QUALITY_URL, REQUEST_TIMEOUT, OPENMETEO_HISTORICAL_URL, OPENMETEO_RECENT_DATA_URL, OPENWEATHER_URL,OPEN_WEATHER_API_KEY
+
 
 
 def fetch_om_air_quality(start:str, end:str) -> pd.DataFrame:
@@ -179,20 +180,82 @@ def fetch_om_weather(start:str, end:str) -> pd.DataFrame:
 
     # return dfs
 
+def fetch_openweather_air_pollution(start: str, end: str) -> pd.DataFrame:
+    if not OPEN_WEATHER_API_KEY:
+        raise ValueError("API key not found for openweather")
+    response = requests.get(url = OPENWEATHER_URL,
+    params = {
+    "lat" : LATITUDE,
+    "lon" : LONGITUDE,
+    "start" : int(pd.Timestamp(start, tz="UTC").timestamp()),
+    "end" :  int((pd.Timestamp(end, tz="UTC") + pd.Timedelta(hours=23, minutes=59, seconds=59)).timestamp()),
+    "appid" : OPEN_WEATHER_API_KEY,
+    },
+    timeout = REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    json_response = response.json()
+
+    df = pd.json_normalize(json_response["list"])
+
+    df = df.rename(columns={"dt": "time", "main.aqi": "ow_aqi","components.pm2_5":"ow_pm2_5","components.pm10":"ow_pm10","components.co":"co","components.no2":"no2", "components.o3":"o3","components.so2":"so2"})
+
+    df = df[["time", "ow_aqi", "ow_pm2_5","ow_pm10","co","no2","o3","so2"]]
+
+    df['time'] = pd.to_datetime(df['time'],unit="s",utc = True)
+
+    
+    df = df.drop_duplicates(subset=["time"], keep="first").sort_values("time").reset_index(drop=True)
+
+    df = df.loc[df["time"] <= pd.Timestamp.now(tz = "UTC").floor("h")]
+    
+
+    return df
+
+def fetch_and_fuse(start:str,end:str) ->pd.DataFrame:
+
+    om_aq_df = fetch_om_air_quality(start, end)
+
+    weather_df = fetch_om_weather(start, end)
+
+    ow_df = fetch_openweather_air_pollution(start, end)
+
+    om_df = pd.merge(weather_df, om_aq_df, on="time", how="outer", validate="one_to_one")
+
+    fused_df = pd.merge(om_df, ow_df, on="time", how="outer", validate="one_to_one")
+
+    fused_df["pm2_5"] = fused_df["om_pm2_5"].fillna(fused_df["ow_pm2_5"])
+
+    fused_df["pm10"] = fused_df["om_pm10"].fillna(fused_df["ow_pm10"])  
+
+    fused_df = fused_df.drop(columns=["om_pm2_5", "ow_pm2_5", "om_pm10", "ow_pm10"]) 
+
+    fused_df = fused_df.drop_duplicates(subset=["time"], keep="first").sort_values("time").reset_index(drop=True)
+
+    return fused_df    
 
 if __name__ == "__main__":
-    df = fetch_om_air_quality("2025-11-28", "2026-11-28")
-    print(df.shape)
-    print(df.head(3))
-    print(df.tail(3))
+    # df = fetch_om_air_quality("2025-11-28", "2026-11-28")
+    # print(df.shape)
+    # print(df.head(3))
+    # print(df.tail(3))
 
-    df_year = fetch_om_weather("2025-11-28", "2026-11-28")
-    print(df_year.shape)
-    print(df_year.head(2))
-    print(df_year.tail(2))
-    print(df_year.isna().sum())
+    # df_year = fetch_om_weather("2025-11-28", "2026-11-28")
+    # print(df_year.shape)
+    # print(df_year.head(2))
+    # print(df_year.tail(2))
+    # print(df_year.isna().sum())
 
-    df_recent = fetch_om_weather("2026-11-26","2026-11-28")
-    print(df_recent.shape)
-    print(df_recent.tail(2))
+    # df_recent = fetch_om_weather("2026-11-26","2026-11-28")
+    # print(df_recent.shape)
+    # print(df_recent.tail(2))
 
+    # df = fetch_openweather_air_pollution("2025-11-29", "2026-11-29")
+    # print(df.shape)
+    # print(df.head(3))
+    # print(df.tail(3))
+
+    fused = fetch_and_fuse("2025-11-29", "2026-11-29")
+    print(fused.shape)
+    print(fused.columns.tolist())
+    print(fused.isna().sum())

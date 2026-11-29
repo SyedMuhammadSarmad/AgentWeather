@@ -107,3 +107,19 @@ After each session, add 3-5 lines: what I did, why, and what I'd get wrong if qu
   - **Fusion strategy decided:** **Source Priority** — Open-Meteo primary, OpenWeather fallback on `pm2_5`/`pm10` (`fillna`), plus OpenWeather extra gases (`co`, `no2`, `o3`, `so2`) as additional features.
 - **Next step:**
   - **Step 2:** Set up **Hopsworks free tier** account/API key and build the modular Feature Pipeline under `src/`.
+
+### 2026-11-25 to 2026-11-30 (Step 2 Part 1: Modular Ingestion & Source Fusion in `src/ingestion/fetch.py`)
+- **Did:**
+  - Built and verified all 4 production ingestion functions in `src/ingestion/fetch.py`: `fetch_om_air_quality`, `fetch_om_weather`, `fetch_openweather_air_pollution`, and `fetch_and_fuse`.
+  - Verified full 1-year fusion for Karachi (`2025-11-29` to `2026-11-29`): **`(8782, 15)`** clean UTC hourly rows with `0` nulls on all Open-Meteo + fused `pm2_5`/`pm10` columns and the expected **`504` nulls** (`8,782 - 8,278`) on OpenWeather-only columns (`ow_aqi`, `co`, `no2`, `o3`, `so2`).
+- **Key concepts & bugs fixed:**
+  - **Boundary-based routing (`cutoff = now - 7 days`):** Using two independent `if` blocks (`start <= cutoff` → Archive up to `min(end, cutoff)`; `end >= cutoff` → Forecast from `max(start, cutoff)`) handles 2-day live runs, 14-day tests, outage recovery, and 1-year backfills with zero duplicate code.
+  - **Two different API cleanups:** Archive `dropna(subset=["temperature_2m"])` removes unprocessed trailing `NaN` rows before `concat` + `drop_duplicates(keep="first")`; Forecast `df.loc[df["time"] <= now.floor("h")]` keeps past/current hours (`<=`) and drops future hours.
+  - **OpenWeather Unix `end` inclusive fix:** Adding `+ pd.Timedelta(hours=23, minutes=59, seconds=59)` to `pd.Timestamp(end, tz="UTC")` prevents missing 23 hours of the `end` day compared to Open-Meteo.
+  - **Outer merge + Source Priority:** `pd.merge(..., on="time", how="outer", validate="one_to_one")` keeps all `8,782` hourly rows (avoiding `how="inner"` deleting 504 hours); `om_pm2_5.fillna(ow_pm2_5)` makes Open-Meteo primary and OpenWeather backup; `us_aqi` (0–500) and `ow_aqi` (1–5) stay separate.
+  - **Pandas/Python gotchas fixed:** Reassigning non-in-place pandas calls (`df = df.rename(...)`, `df = df.dropna(...)`), `df.loc[...]` vs `df[...]` for type checkers, `{var}` makes a set (not a string), and passing `(start, end)` instead of hardcoded dates in `fetch_and_fuse`.
+- **Would get wrong / still unsure (review before next quiz):**
+  - Primary vs. backup order in `om_pm2_5.fillna(ow_pm2_5)` (Open-Meteo is primary, OpenWeather is backup).
+  - Why `how="outer"` (not `how="inner"`) is required when merging sources with missing hours.
+- **Next step:**
+  - Build `src/features/engineering.py` (complete hourly grid `asfreq("h")`, past-only imputation `ffill(limit=6)` + expanding same-hour mean, cyclical/derived features, and 24h-ahead targets).
