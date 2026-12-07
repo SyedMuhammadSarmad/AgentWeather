@@ -65,19 +65,40 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     df = impute_hourly_data(df)
     df = add_time_and_cyclical_features(df)
     df = add_derived_features(df)
+    df = df.dropna().reset_index(drop=True)
     return df
 
 def add_targets(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    df = df.sort_values("time")
+    df['target_aqi'] = df['us_aqi'].shift(-24)
+    df['target_temp'] = df['temperature_2m'].shift(-24)
+    df['target_humidity'] = df['relative_humidity_2m'].shift(-24)
+    df['target_precipitation'] = df['precipitation'].shift(-24)
+    df['target_uv_index'] = df['uv_index'].shift(-24)
+    df['target_wind_speed'] = df['wind_speed_10m'].shift(-24)
+    df['target_wind_direction'] = df['wind_direction_10m'].shift(-24)
+    df['target_wind_dir_sin'] = df['wind_dir_sin'].shift(-24)
+    df['target_wind_dir_cos'] = df['wind_dir_cos'].shift(-24)
+    future_percip = df['target_precipitation']
+    df["target_will_rain"] = np.where(
+        future_percip.isna(),
+        np.nan,
+        (future_percip>0).astype(float)
+    )
+
+    return df
 
 if __name__ == "__main__":
     raw_df = fetch_and_fuse("2025-11-29", "2026-11-29")
-    cleaned_df = impute_hourly_data(raw_df)
     
-    feat_df= add_derived_features(add_time_and_cyclical_features(cleaned_df))
-
+    feat_df = build_features(raw_df)
+    full_df = add_targets(feat_df)
     print(feat_df.isna().sum().max())
     print(feat_df.shape)
-    print(feat_df.head(3))
-    print(feat_df.tail(3))
+
+    # print(feat_df.head(3))
+    # print(feat_df.tail(3))
+    print(full_df[[c for c in full_df.columns if c.startswith("target_")]].isna().sum())
 
 
