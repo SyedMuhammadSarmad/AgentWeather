@@ -19,9 +19,9 @@ OPENWEATHER_URL= "https://api.openweathermap.org/data/2.5/air_pollution/history"
 
 OPEN_WEATHER_API_KEY = os.getenv("OPEN_WEATHER_API_KEY")
 
-HOPSWORKS_API_KEY = os.getenv("HOPSWORKS_API_KEY")
+HOPSWORKS_API_KEY = os.getenv("Hopswork_api_key")
 
-HOPSWORKS_PROJECT = os.getenv("HOPSWORKS_PROJECT")
+HOPSWORKS_PROJECT = os.getenv("Hopswork_project")
 
 FEATURE_GROUP_NAME = "karachi_weather_features"
 

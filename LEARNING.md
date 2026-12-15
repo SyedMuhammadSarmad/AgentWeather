@@ -123,3 +123,20 @@ After each session, add 3-5 lines: what I did, why, and what I'd get wrong if qu
   - Why `how="outer"` (not `how="inner"`) is required when merging sources with missing hours.
 - **Next step:**
   - Build `src/features/engineering.py` (complete hourly grid `asfreq("h")`, past-only imputation `ffill(limit=6)` + expanding same-hour mean, cyclical/derived features, and 24h-ahead targets).
+
+### 2026-12-03 to 2026-12-15 (Steps 2 & 3 Complete: `engineering.py`, `feature_pipeline.py`, Hopsworks Feature Store & 1-Year Backfill)
+- **Did:**
+  - Built and verified all 5 functions in `src/features/engineering.py`: `impute_hourly_data`, `add_time_and_cyclical_features`, `add_derived_features`, `build_features`, and `add_targets` (producing `89` clean feature columns + `10` 24h-ahead target columns).
+  - Built `src/pipelines/feature_pipeline.py` with `argparse` (`--mode hourly` for 2-day live runs; `--mode backfill --days 365` for 1-year backfill).
+  - Created Feature Group `karachi_weather_features` (v1) in Hopsworks Feature Store (`primary_key=["city", "timestamp_s"]`, `event_time="time"`), smoke-tested `--mode hourly` (`46` rows), and ran the full 1-year backfill (**`8,758` rows**, `2025-12-15 00:00 UTC` → `2026-12-14 21:00 UTC`, `0` nulls).
+- **Key concepts & bugs fixed:**
+  - **Past-only imputation without leakage:** `asfreq("h")` + `ffill(limit=6)` + `groupby(df.index.hour)[col].transform(lambda s: s.expanding().mean().shift(1))` dropped all `504` OpenWeather nulls to `0`. Unlike `df.interpolate()`, which peeks backward from future rows during training (data leakage + train/serve skew), expanding past-only same-hour mean behaves identically in training and live inference.
+  - **Cyclical encoding:** `sin`/`cos` pairs for `hour`, `day_of_week`, `month`, and `wind_direction_10m` (`np.sin(np.deg2rad(...))`, `np.cos(np.deg2rad(...))`) preserve circular continuity (`23:00` next to `00:00`, `359°` next to `1°`) alongside raw integer columns for EDA/trees.
+  - **Warm-up `NaN`s vs. Target `NaN`s:** `shift(24)` and `rolling(24)` create `24` leading `NaN` rows (dropped in `build_features` so Hopsworks stores `0` nulls); `shift(-24)` in `add_targets` creates `24` trailing `NaN` rows (kept for live forecasting). Used `np.where(future_precip.isna(), np.nan, (future_precip > 0).astype(float))` so `NaN > 0` doesn't turn unlabeled rows into fake `0.0` rain labels.
+  - **Hopsworks upsert & schema enforcement:** `primary_key=["city", "timestamp_s"]` (integer Unix seconds since `1970-01-01 UTC`) ensures `fg.insert()` upserts overlapping hours with zero duplicates. Caught a real schema bug: `ow_aqi` was `int64` (`bigint`) on the 2-day test (0 nulls) but promoted to `float64` (`double`) on the 1-year backfill (504 imputed nulls) — fixed permanently with `df["ow_aqi"] = df["ow_aqi"].round().astype("int64")`.
+  - **Env var naming catch:** Kept `.env` keys in `ALL_CAPS` (`HOPSWORKS_API_KEY`, `HOPSWORKS_PROJECT`) matching `src/config.py` and GitHub Actions Secrets.
+- **Would get wrong / still unsure (review before next quiz):**
+  - Why `df.interpolate()` causes future leakage in historical training even though it acts like `ffill` on the newest live row.
+  - Why `ow_aqi` failed Hopsworks schema validation on backfill after passing the 2-day hourly test (and how we fixed it).
+- **Next step:**
+  - **Step 4:** Thorough EDA on all 6 Karachi metrics (reading directly from Hopsworks Feature Store + calling `add_targets()`).

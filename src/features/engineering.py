@@ -8,7 +8,7 @@ def impute_hourly_data(df: pd.DataFrame) -> pd.DataFrame:
 
     df["time"] = pd.to_datetime(df["time"], utc=True)
 
-    df = df.sort_values("time").set_index("time").asfreq("h")
+    df = df.sort_values("time").set_index("time").asfreq("h") #1-hour UTC grid
 
     df = df.ffill(limit=6)
 
@@ -42,9 +42,9 @@ def add_time_and_cyclical_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def add_derived_features(df: pd.DataFrame) -> pd.DataFrame:
     CORE_COLS = ["us_aqi", "temperature_2m", "relative_humidity_2m", "precipitation", "uv_index", "wind_speed_10m", "pm2_5"]
-    df = df.copy().sort_values("time").
+    df = df.copy().sort_values("time")
     new_cols = {}
-
+ 
     for col in CORE_COLS:
         new_cols[f"{col}_lag1h"] = df[col].shift(1)
         new_cols[f"{col}_lag3h"] = df[col].shift(3)
