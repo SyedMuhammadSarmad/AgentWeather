@@ -6,8 +6,11 @@ readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "hopsworks[python]>=5.2.3",
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
     "numpy>=1.26",
     "pandas>=2.1",
     "python-dotenv>=1.0",
     "requests>=2.31",
+    "seaborn>=0.13.2",
 ]
