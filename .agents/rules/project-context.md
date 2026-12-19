@@ -26,8 +26,8 @@ Metrics: AQI, temperature (C), precipitation (mm and rain probability), humidity
 - City: Karachi, Pakistan (lat=24.8608, lon=67.0104; timestamps stored in UTC)
 - Data sources and fusion strategy: Open-Meteo (Weather Forecast + Historical Weather Archive + Air Quality for weather, us_aqi, uv_index, pm2_5, pm10) + OpenWeather Air Pollution API (history + live for backup pm2_5/pm10 and extra gases co, no2, o3, so2). Fusion: Source Priority (Open-Meteo primary, OpenWeather fallback via fillna on pm2_5/pm10; keep Open-Meteo us_aqi 0-500 scale separate from OpenWeather 1-5 scale; Archive wins over Forecast on 1-2 day overlap via drop_duplicates keep="first").
 - Imputation strategy: Reindex onto complete hourly UTC grid (asfreq("h")), forward-fill past-only up to 6 hours (ffill(limit=6)), fallback to secondary source or same-hour past average for gaps > 6h (no linear interpolation to avoid future leakage).
-- One model per metric or one for all six: [TBD]
-- Models chosen: [TBD]
+- One model per metric or one for all six: One model per metric (allows the best-scoring model family to win per metric, supports univariate statistical models like Prophet, and handles binary classification for rain probability + circular sin/cos for wind direction).
+- Models chosen: Naive 24h baseline + Prophet (Statistical) + Ridge & Random Forest (Classical ML; Logistic Regression & RF Classifier for rain probability) + PyTorch LSTM (Deep Learning). Evaluated per metric on RMSE, MAE, R2 with a time-based split; best model per metric registered in Hopsworks Model Registry.
 - LLM + fallback: [TBD]
 - Dashboard host: [TBD]
 
