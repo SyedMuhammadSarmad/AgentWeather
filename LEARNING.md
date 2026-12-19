@@ -140,3 +140,16 @@ After each session, add 3-5 lines: what I did, why, and what I'd get wrong if qu
   - Why `ow_aqi` failed Hopsworks schema validation on backfill after passing the 2-day hourly test (and how we fixed it).
 - **Next step:**
   - **Step 4:** Thorough EDA on all 6 Karachi metrics (reading directly from Hopsworks Feature Store + calling `add_targets()`).
+
+### 2026-12-16 to 2026-12-17 (Step 4 Complete: Thorough EDA on All 6 Karachi Metrics)
+- **Did:**
+  - Created branch `feat/eda`, installed `matplotlib`, `seaborn`, `ipykernel`, and built `notebooks/eda.ipynb` reading `8,758` rows directly from Hopsworks Feature Store (`karachi_weather_features` v1).
+  - Generated and saved 4 reusable EDA charts to `reports/eda/`: `distributions.png`, `monthly_trends.png`, `hourly_cycle.png`, and `correlations.png`.
+- **Key Karachi findings & concepts learned:**
+  - **Distributions & hazard levels:** `precipitation` is heavily zero-inflated (**93.6% dry hours**, only **6.4%** rainy, max `7.8 mm`); `uv_index` spikes at `0.0` (nighttime) and reaches **`11.7`** (Extreme UV); `us_aqi` reaches **`177`** (Unhealthy); `temperature_2m` spans `9.3°C–41.2°C`; `wind_direction_10m` is **bimodal** (~240°–260° Arabian Sea breeze + ~40°–60° winter NE wind).
+  - **Monthly seasonality:** AQI peaks in **Dec (~116)** when wind speed hits its lowest (~7.3 km/h); temperature peaks in **June (~30.6°C)**; monsoon rain & humidity (~78%) peak in **August**.
+  - **Hourly (diurnal) cycle (UTC vs PKT):** `uv_index` peaks at `07:00 UTC` (12 PM PKT solar noon), `temperature_2m` peaks at `09:00 UTC` (2 PM PKT) with humidity as its mirror image, `wind_speed_10m` peaks at `10:00 UTC` (3 PM PKT sea breeze), and `us_aqi` spikes at `14:00 UTC` (7 PM PKT evening rush). Confirms UTC timestamps are aligned correctly.
+  - **Correlations & 24h autocorrelation:** Correlation (`-1` to `+1`) measures how strongly two variables move together (positive = move up together, e.g., `us_aqi` vs `pm2_5` `+0.70`; negative = move opposite, e.g., `us_aqi` vs `wind_speed_10m` `-0.42`; `0` = no linear link). `us_aqi` also correlates with OpenWeather gases (`co +0.59`, `o3 +0.58`, `so2 +0.52`), proving multi-source fusion adds real signal. 24h autocorrelation previews naive baseline difficulty: `uv_index` (`0.981`) and `temperature_2m` (`0.966`) are tough naive baselines; `relative_humidity_2m` (`0.825`), `wind_speed_10m` (`0.706`), and `us_aqi` (`0.703`) have clear room for ML; `precipitation` (`0.013`) is the hardest metric.
+  - **Notebook & security habits:** Always `sort_values("time").reset_index(drop=True)` after `fg.read()` (Hopsworks returns rows unsorted); never print API keys in notebook outputs; keep all matplotlib lines for a figure inside one Jupyter cell.
+- **Next step:**
+  - Merge `feat/eda` into `main`, then start **Step 5**: lock in modeling choices (one model per metric vs. multi-output, 3+ model families) and build the **Naive 24h Baseline** with a time-based split.
