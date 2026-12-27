@@ -154,10 +154,23 @@ After each session, add 3-5 lines: what I did, why, and what I'd get wrong if qu
 - **Next step:**
   - Merge `feat/eda` into `main`, then start **Step 5**: lock in modeling choices (one model per metric vs. multi-output, 3+ model families) and build the **Naive 24h Baseline** with a time-based split.
 
-### 2026-12-20 to 2026-12-26 (Step 5: Time-Based Split, Naive Baseline & 3 Model Families)
+### 2026-12-20 (Step 5 Part 1: Chronological Split, Naive 24h Baseline & Classical ML — Ridge + Random Forest)
 - **Did:**
-  - Locked in **one model per metric** + **3 model families** (`Prophet`, `Ridge` & `Random Forest`, `PyTorch LSTM`) + `Naive 24h` baseline in `.agents/rules/project-context.md`.
-  - Built `src/training/data.py` (Hopsworks loader + chronological 80/20 split), `baseline.py` (Naive 24h + RMSE/MAE/R²), `classical_ml.py` (Ridge + Random Forest), `statistical.py` (Prophet), and `deeplearning.py` (PyTorch 24h-sequence LSTM).
+  - Merged `feat/eda` into `main`, created branch `feat/modeling`, installed `scikit-learn` and `joblib`, and locked in **one model per metric** across **4 approaches** (Naive 24h, Prophet, Ridge + Random Forest, PyTorch LSTM) in `.agents/rules/project-context.md`.
+  - Built `src/training/data.py` (`load_training_data`, chronological `time_based_split` 80/20 → `6,987` train rows ending `2026-10-02 02:00`, `1,747` val rows starting `2026-10-02 03:00`, `88` feature columns).
+  - Built `src/training/baseline.py` (`evaluate_regression` with MAE/RMSE/R² + `evaluate_naive_baseline`) and `src/training/classical_ml.py` (`Ridge` inside `Pipeline(StandardScaler, Ridge)` + `RandomForestRegressor`).
+- **Key results & concepts learned:**
+  - **RMSE vs. MAE vs. R²:** MAE = average miss in original units; RMSE = penalizes big spikes (when RMSE >> MAE, occasional large errors exist, e.g. `target_aqi` MAE `13.6` vs RMSE `18.9`); R² = `1.0` perfect, `0.0` same as predicting the mean, `< 0` worse than predicting the mean (e.g. `target_precipitation` naive R² = `-0.973`).
+  - **Leak-free scaling:** Wrapping `StandardScaler()` inside a `sklearn.pipeline.Pipeline` ensures the scaler fits on `train_df` **only** and never sees validation stats.
+  - **Validation benchmark (Naive 24h vs. Ridge vs. Random Forest):**
+    - **Ridge beat Naive on 5/8 targets:** `target_aqi` RMSE `18.91 → 13.30` (`R² 0.224 → 0.616`), `target_wind_speed` `3.11 → 2.65` (`R² 0.117 → 0.356`), `target_wind_dir_sin` `0.558 → 0.511`, `target_wind_dir_cos` `0.425 → 0.391`, `target_precipitation` `0.055 → 0.046`.
+    - **Naive still edges out Ridge/RF on 3/8 targets:** `target_temp` (`1.26` vs `1.53`), `target_humidity` (`15.19` vs `15.50`), `target_uv_index` (`0.290` vs `0.301`) — because the Oct–Dec validation window is Karachi cooling into winter while summer dominates training.
+- **Next step:**
+  - **Step 5 Part 2:** Add Statistical model (**Prophet**), Deep Learning model (**PyTorch LSTM**), and Rain Probability classifier (`target_will_rain`).
+
+### 2026-12-23 to 2026-12-26 (Step 5 Part 2: Prophet, PyTorch LSTM & Full 5-Model Leaderboard)
+- **Did:**
+  - Built `src/training/statistical.py` (Prophet with `growth="flat"`, daily/yearly seasonality + `current_val` regressor) and `src/training/deeplearning.py` (PyTorch 24h-sequence LSTM).
 - **Validation Leaderboard (RMSE / MAE / R² on chronological 80/20 split):**
 
 | Target | Naive 24h (RMSE / MAE / R²) | Prophet (RMSE / MAE / R²) | Ridge (RMSE / MAE / R²) | Random Forest (RMSE / MAE / R²) | LSTM (RMSE / MAE / R²) | Winner |
@@ -175,8 +188,6 @@ After each session, add 3-5 lines: what I did, why, and what I'd get wrong if qu
   - **One model per metric validated:** Prophet won 4 targets, Ridge won 3 targets, and 7 of 8 targets beat the naive 24h baseline cleanly.
   - **What R² actually means:** R² is the % of variance explained compared to always guessing the mean (NOT "% correct" accuracy). On rare-event metrics like `target_precipitation` in dry Oct–Dec validation (almost all `0.0 mm`), blindly guessing `0` is nearly unbeatable, causing negative R² (`-0.060`) even when RMSE (`0.041 mm`) beats naive (`0.055 mm`).
   - **Why unregularized LSTM overfit:** 20 epochs over 88 features × 24h without `weight_decay` or early stopping memorized `Dec–Sep` training and degraded on `Oct–Dec` winter AQI/dry validation.
-- **Next step:**
-  - Add the binary **rain probability classifier (`target_will_rain`)** in `src/training/classical_ml.py`, then move to **Step 6 (Hopsworks Model Registry + daily `train_pipeline.py`)**.
 
 ### 2026-12-26 to 2026-12-28 (Steps 5 & 6 Complete: Rain Classifier, Training Pipeline & Hopsworks Model Registry)
 - **Did:**
@@ -193,17 +204,3 @@ After each session, add 3-5 lines: what I did, why, and what I'd get wrong if qu
   - **Python/ML bugs caught:** Don't save `model.state_dict()` *before* the PyTorch training loop; don't overwrite the `models` variable across trainers; `Path("reports").mkdir()` returns `None` (separate into 2 lines); `class_weight="balanced"` prevents classifiers from ignoring rare 6.4% rainy hours.
 - **Next step:**
   - Merge `feat/modeling` into `main`, then start **Step 7 (SHAP Explainability)** on a new branch `feat/explainability`.
-
-### 2026-12-20 (Step 5 Part 1: Chronological Split, Naive 24h Baseline & Classical ML — Ridge + Random Forest)
-- **Did:**
-  - Merged `feat/eda` into `main`, created branch `feat/modeling`, installed `scikit-learn` and `joblib`, and locked in **one model per metric** across **4 approaches** (Naive 24h, Prophet, Ridge + Random Forest, PyTorch LSTM) in `.agents/rules/project-context.md`.
-  - Built `src/training/data.py` (`load_training_data`, chronological `time_based_split` 80/20 → `6,987` train rows ending `2026-10-02 02:00`, `1,747` val rows starting `2026-10-02 03:00`, `88` feature columns).
-  - Built `src/training/baseline.py` (`evaluate_regression` with MAE/RMSE/R² + `evaluate_naive_baseline`) and `src/training/classical_ml.py` (`Ridge` inside `Pipeline(StandardScaler, Ridge)` + `RandomForestRegressor`).
-- **Key results & concepts learned:**
-  - **RMSE vs. MAE vs. R²:** MAE = average miss in original units; RMSE = penalizes big spikes (when RMSE >> MAE, occasional large errors exist, e.g. `target_aqi` MAE `13.6` vs RMSE `18.9`); R² = `1.0` perfect, `0.0` same as predicting the mean, `< 0` worse than predicting the mean (e.g. `target_precipitation` naive R² = `-0.973`).
-  - **Leak-free scaling:** Wrapping `StandardScaler()` inside a `sklearn.pipeline.Pipeline` ensures the scaler fits on `train_df` **only** and never sees validation stats.
-  - **Validation benchmark (Naive 24h vs. Ridge vs. Random Forest):**
-    - **Ridge beat Naive on 5/8 targets:** `target_aqi` RMSE `18.91 → 13.30` (`R² 0.224 → 0.616`), `target_wind_speed` `3.11 → 2.65` (`R² 0.117 → 0.356`), `target_wind_dir_sin` `0.558 → 0.511`, `target_wind_dir_cos` `0.425 → 0.391`, `target_precipitation` `0.055 → 0.046`.
-    - **Naive still edges out Ridge/RF on 3/8 targets:** `target_temp` (`1.26` vs `1.53`), `target_humidity` (`15.19` vs `15.50`), `target_uv_index` (`0.290` vs `0.301`) — because the Oct–Dec validation window is Karachi cooling into winter while summer dominates training.
-- **Next step:**
-  - **Step 5 Part 2:** Add Statistical model (**Prophet**), Deep Learning model (**PyTorch LSTM**), and Rain Probability classifier (`target_will_rain`).
