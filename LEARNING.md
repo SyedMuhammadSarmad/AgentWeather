@@ -178,6 +178,22 @@ After each session, add 3-5 lines: what I did, why, and what I'd get wrong if qu
 - **Next step:**
   - Add the binary **rain probability classifier (`target_will_rain`)** in `src/training/classical_ml.py`, then move to **Step 6 (Hopsworks Model Registry + daily `train_pipeline.py`)**.
 
+### 2026-12-26 to 2026-12-28 (Steps 5 & 6 Complete: Rain Classifier, Training Pipeline & Hopsworks Model Registry)
+- **Did:**
+  - Added `train_and_evaluate_rain_classifier` in `src/training/classical_ml.py` (`LogisticRegression` + `RandomForestClassifier` with `class_weight="balanced"` vs `naive_24h`): `RandomForestClassifier` won (`RMSE = 0.1269` vs naive `0.1658`, Logistic Regression `0.1997`).
+  - Updated all 3 trainers (`classical_ml.py`, `statistical.py`, `deeplearning.py`) to return `(results_df, trained_models)` so winning model objects can be saved.
+  - Built and ran `src/pipelines/training_pipeline.py` end-to-end: loads Hopsworks data once, trains/evaluates all 5 model types across all 9 targets, exports `reports/models_comparison.csv`, and registers all **9 winning models** (`karachi_target_aqi/1` … `karachi_target_wind_speed/1`) into **Hopsworks Model Registry** with `metadata.json` (`target`, `model_type`, `feature_cols`) via the `register_if_better` promotion gate.
+- **Registered v1 Winners in Hopsworks Model Registry:**
+  - **Prophet (4):** `target_temp` (`1.1756`), `target_humidity` (`14.3777`), `target_precipitation` (`0.0407`), `target_wind_dir_sin` (`0.4960`)
+  - **Ridge (3):** `target_aqi` (`13.2997`), `target_wind_speed` (`2.6534`), `target_wind_dir_cos` (`0.3906`)
+  - **Random Forest (2):** `target_will_rain` (`0.1269`), `target_uv_index` (`0.3014`)
+- **Key concepts & bugs fixed:**
+  - **Model Registry promotion gate (`register_if_better`):** Checks existing versions first (wrapped in `try/except` for first-time `404`s), compares new validation RMSE vs. latest registered RMSE, and only saves a new version if validation improves — preventing silent regressions from noisy daily runs.
+  - **Hopsworks Model Registry details:** Lowercase model names (`karachi_target_*`), plain Python `float` metrics (not `np.float64`), `metadata.json` stored alongside `model.joblib`/`model.pt` so the Forecast Agent knows how to load and run the winning model, and `hw_model.save(model_dir)` moves local files after upload by default.
+  - **Python/ML bugs caught:** Don't save `model.state_dict()` *before* the PyTorch training loop; don't overwrite the `models` variable across trainers; `Path("reports").mkdir()` returns `None` (separate into 2 lines); `class_weight="balanced"` prevents classifiers from ignoring rare 6.4% rainy hours.
+- **Next step:**
+  - Merge `feat/modeling` into `main`, then start **Step 7 (SHAP Explainability)** on a new branch `feat/explainability`.
+
 ### 2026-12-20 (Step 5 Part 1: Chronological Split, Naive 24h Baseline & Classical ML — Ridge + Random Forest)
 - **Did:**
   - Merged `feat/eda` into `main`, created branch `feat/modeling`, installed `scikit-learn` and `joblib`, and locked in **one model per metric** across **4 approaches** (Naive 24h, Prophet, Ridge + Random Forest, PyTorch LSTM) in `.agents/rules/project-context.md`.
