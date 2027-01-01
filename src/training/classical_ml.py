@@ -2,11 +2,11 @@ from sklearn.preprocessing import StandardScaler
 import pandas as pd
 from src.training.baseline import TARGET_TO_CURRENT, evaluate_regression
 from sklearn.pipeline import Pipeline
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import Ridge 
+from sklearn.ensemble import RandomForestRegressor,RandomForestClassifier
+from sklearn.linear_model import LogisticRegression, Ridge 
 from src.training.data import load_training_data,time_based_split,get_feature_cols
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier
+
+
 from sklearn.metrics import brier_score_loss
 
 

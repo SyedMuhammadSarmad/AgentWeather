@@ -16,8 +16,14 @@ dependencies = [
     "requests>=2.31",
     "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
+    "shap>=0.51.0",
     "torch>=2.16.0",
 ]
 
 [[tool.uv.index]]
+name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
